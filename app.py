@@ -41,13 +41,16 @@ from PIL import Image, UnidentifiedImageError
 # حالت B: فراخوانی مستقیم API رسمی Cloudflare (بدون Worker)
 #   CF_ACCOUNT_ID, CF_API_TOKEN
 #
-WORKER_URL = os.getenv("WORKER_URL", "").strip()
-WORKER_AUTH_TOKEN = os.getenv("WORKER_AUTH_TOKEN", "").strip()
+WORKER_URL = os.getenv(
+    "WORKER_URL",
+    "https://mohsen-server-relay.shafeghatmohsen097.workers.dev/image",
+).strip()
+WORKER_AUTH_TOKEN = os.getenv("RELAY_TOKEN", os.getenv("WORKER_AUTH_TOKEN", "")).strip()
 CF_ACCOUNT_ID = os.getenv("CF_ACCOUNT_ID", "").strip()
 CF_API_TOKEN = os.getenv("CF_API_TOKEN", "").strip()
 
 MODEL_ID = "@cf/black-forest-labs/flux-1-schnell"
-REQUEST_TIMEOUT = float(os.getenv("REQUEST_TIMEOUT", "90"))  # ثانیه
+REQUEST_TIMEOUT = float(os.getenv("REQUEST_TIMEOUT", "180"))  # ثانیه
 STEPS = int(os.getenv("STEPS", "4"))  # flux-1-schnell: حداکثر 8
 MAX_PROMPT_CHARS = 2000
 MAX_IMAGES_IN_SESSION = 40
@@ -144,23 +147,16 @@ def _fit_to_ratio_and_png(raw: bytes, size: tuple[int, int]) -> bytes:
 
 def _call_relay(client: httpx.Client, req: GenerationRequest, size: tuple[int, int]) -> httpx.Response:
     """
-    قرارداد ریلهٔ Worker (قابل تغییر مطابق Worker شما):
-      POST {WORKER_URL}
-      Content-Type: application/json
-      Authorization: Bearer <WORKER_AUTH_TOKEN>   (فقط اگر تنظیم شده باشد)
-      Body: {"prompt": str, "steps": int, "width": int, "height": int, "seed": int}
+    Cloudflare relay endpoint:
+      POST {WORKER_URL} (default ends with /image)
+      Authorization: Bearer <RELAY_TOKEN>
+      Body: {"prompt": "..."}
+    نسبت تصویر پس از دریافت، در _fit_to_ratio_and_png اعمال می‌شود.
     """
     headers = {"Content-Type": "application/json"}
     if WORKER_AUTH_TOKEN:
         headers["Authorization"] = f"Bearer {WORKER_AUTH_TOKEN}"
-    payload = {
-        "prompt": req.prompt,
-        "steps": STEPS,
-        "width": size[0],
-        "height": size[1],
-        "seed": req.seed,
-    }
-    return client.post(WORKER_URL, json=payload, headers=headers)
+    return client.post(WORKER_URL, json={"prompt": req.prompt}, headers=headers)
 
 
 def _call_direct(client: httpx.Client, req: GenerationRequest, size: tuple[int, int]) -> httpx.Response:
